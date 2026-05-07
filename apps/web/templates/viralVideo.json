@@ -1,0 +1,105 @@
+{
+  "id": "viral-video",
+  "name": "爆款视频复刻",
+  "description": "分析爆款视频结构，自动生成相似风格的视频工作流",
+  "version": "1.0.0",
+  "nodes": [
+    {
+      "id": "analysis-1",
+      "type": "text",
+      "position": { "x": 50, "y": 50 },
+      "width": 280,
+      "height": 160,
+      "data": {
+        "title": "视频分析",
+        "content": ""
+      }
+    },
+    {
+      "id": "script-1",
+      "type": "script",
+      "position": { "x": 50, "y": 250 },
+      "width": 480,
+      "height": 400,
+      "data": {
+        "title": "复刻剧本",
+        "content": ""
+      }
+    },
+    {
+      "id": "storyboard-1",
+      "type": "text",
+      "position": { "x": 600, "y": 50 },
+      "width": 280,
+      "height": 200,
+      "data": {
+        "title": "分镜表",
+        "content": ""
+      }
+    },
+    {
+      "id": "image-1",
+      "type": "image",
+      "position": { "x": 600, "y": 300 },
+      "width": 320,
+      "height": 360,
+      "data": {
+        "prompt": "关键帧 1"
+      }
+    },
+    {
+      "id": "image-2",
+      "type": "image",
+      "position": { "x": 1000, "y": 100 },
+      "width": 320,
+      "height": 360,
+      "data": {
+        "prompt": "关键帧 2"
+      }
+    },
+    {
+      "id": "video-1",
+      "type": "video",
+      "position": { "x": 1000, "y": 500 },
+      "width": 320,
+      "height": 300,
+      "data": {
+        "prompt": "",
+        "duration": 15
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "analysis-1",
+      "sourceHandle": "text-output",
+      "target": "script-1",
+      "targetHandle": "script-input"
+    },
+    {
+      "source": "script-1",
+      "sourceHandle": "script-output",
+      "target": "storyboard-1",
+      "targetHandle": "text-input"
+    },
+    {
+      "source": "storyboard-1",
+      "sourceHandle": "text-output",
+      "target": "image-1",
+      "targetHandle": "image-input"
+    },
+    {
+      "source": "image-1",
+      "sourceHandle": "image-output",
+      "target": "image-2",
+      "targetHandle": "image-input"
+    },
+    {
+      "source": "image-2",
+      "sourceHandle": "image-output",
+      "target": "video-1",
+      "targetHandle": "video-input"
+    }
+  ],
+  "viewport": { "x": 0, "y": 0, "zoom": 0.7 }
+}

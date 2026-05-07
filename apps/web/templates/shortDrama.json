@@ -1,0 +1,102 @@
+{
+  "id": "short-drama",
+  "name": "短漫剧生成",
+  "description": "自动生成短漫剧的完整工作流，包含剧本、角色、分镜和图片生成",
+  "version": "1.0.0",
+  "nodes": [
+    {
+      "id": "script-1",
+      "type": "script",
+      "position": { "x": 50, "y": 200 },
+      "width": 480,
+      "height": 400,
+      "data": {
+        "title": "短剧剧本",
+        "content": "",
+        "scenes": []
+      }
+    },
+    {
+      "id": "character-1",
+      "type": "text",
+      "position": { "x": 50, "y": 50 },
+      "width": 280,
+      "height": 120,
+      "data": {
+        "content": "",
+        "title": "角色设定"
+      }
+    },
+    {
+      "id": "image-1",
+      "type": "image",
+      "position": { "x": 600, "y": 100 },
+      "width": 320,
+      "height": 360,
+      "data": {
+        "prompt": "",
+        "status": "idle"
+      }
+    },
+    {
+      "id": "image-2",
+      "type": "image",
+      "position": { "x": 600, "y": 500 },
+      "width": 320,
+      "height": 360,
+      "data": {
+        "prompt": "",
+        "status": "idle"
+      }
+    },
+    {
+      "id": "image-3",
+      "type": "image",
+      "position": { "x": 1000, "y": 100 },
+      "width": 320,
+      "height": 360,
+      "data": {
+        "prompt": "",
+        "status": "idle"
+      }
+    },
+    {
+      "id": "image-4",
+      "type": "image",
+      "position": { "x": 1000, "y": 500 },
+      "width": 320,
+      "height": 360,
+      "data": {
+        "prompt": "",
+        "status": "idle"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "script-1",
+      "sourceHandle": "script-output",
+      "target": "image-1",
+      "targetHandle": "image-input"
+    },
+    {
+      "source": "script-1",
+      "sourceHandle": "script-output",
+      "target": "image-2",
+      "targetHandle": "image-input"
+    },
+    {
+      "source": "image-1",
+      "sourceHandle": "image-output",
+      "target": "image-3",
+      "targetHandle": "image-input"
+    },
+    {
+      "source": "image-2",
+      "sourceHandle": "image-output",
+      "target": "image-4",
+      "targetHandle": "image-input"
+    }
+  ],
+  "viewport": { "x": 0, "y": 0, "zoom": 0.8 }
+}

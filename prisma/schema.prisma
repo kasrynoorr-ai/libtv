@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// User account
+model User {
+  id        String    @id @default(cuid())
+  name      String?
+  email     String    @unique
+  avatar    String?
+  apiKey    String?   @unique
+  projects  Project[]
+  assets    Asset[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+/// Project containing canvas state
+model Project {
+  id        String   @id @default(cuid())
+  title     String   @default("未命名项目")
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  viewport  Json?    // { x: number, y: number, zoom: number }
+  nodes     Json?    // CanvasNode[]
+  edges     Json?    // CanvasEdge[]
+  thumbnail String?  // Preview image URL
+
+  isPublic  Boolean  @default(false)
+  shareId   String?  @unique // For shared readonly links
+
+  assets    Asset[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Generated or uploaded media asset
+model Asset {
+  id        String   @id @default(cuid())
+  type      String   // "image" | "video" | "audio"
+  url       String
+  prompt    String?
+  model     String?
+  tags      String?  // Comma-separated tags
+  thumbnail String?
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id])
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+/// Generated storyboard script content
+model Script {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  content   Json?    // TipTap JSON content
+  scenes    Json?    // Scene[]
+  characters Json?   // Character[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
