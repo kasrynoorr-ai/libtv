@@ -68,6 +68,15 @@ const TYPE_CONFIG = {
   note: { label: '创作笔记', icon: FileText, color: 'amber' },
 };
 
+// Static Tailwind color classes — avoids JIT dynamic class bug
+const ICON_COLORS: Record<string, string> = {
+  violet: 'text-violet-400',
+  cyan: 'text-cyan-400',
+  pink: 'text-pink-400',
+  emerald: 'text-emerald-400',
+  amber: 'text-amber-400',
+};
+
 const SUGGESTED_TAGS = [
   '悬疑', '科幻', '古装', '都市', '青春', '动作',
   '赛博朋克', '暗黑', '明亮', '暖色调', '冷色调',
@@ -167,7 +176,7 @@ export function CreativeView({
                         onClick={() => addNewElement(type as CreativeElement['type'])}
                         className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-700 transition-colors"
                       >
-                        <Icon className={`w-3.5 h-3.5 text-${cfg.color}-400`} />
+                        <Icon className={`w-3.5 h-3.5 ${ICON_COLORS[cfg.color] || 'text-violet-400'}`} />
                         {cfg.label}
                       </button>
                     );
@@ -361,7 +370,7 @@ function Section({
   return (
     <div>
       <div className="flex items-center gap-1.5 mb-2">
-        <Icon className={`w-3.5 h-3.5 text-${color}-400`} />
+        <Icon className={`w-3.5 h-3.5 ${ICON_COLORS[color] || 'text-violet-400'}`} />
         <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">{title}</span>
       </div>
       {children}

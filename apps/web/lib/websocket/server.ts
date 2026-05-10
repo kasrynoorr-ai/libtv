@@ -3,29 +3,32 @@
  * Runs alongside the Next.js dev server on port 3001.
  *
  * Events:
- * - node.created: A new node was added to the canvas
- * - node.updated: A node's properties were updated
  * - generation.progress: AI generation progress update
  * - generation.complete: AI generation completed
+ * - node.updated: A node's properties were updated
  * - error: An error occurred
  */
 
 import { WebSocketServer, WebSocket } from 'ws';
 
-interface SessionSubscriber {
-  sessionId: string;
-  ws: WebSocket;
-}
-
-let wss: WebSocketServer | null = null;
 const subscribers = new Map<string, Set<WebSocket>>();
+let wss: WebSocketServer | null = null;
+let initializing = false;
 
 /**
  * Initialize the WebSocket server on a specific port.
+ * Idempotent — safe to call multiple times.
  */
-export function initWebSocketServer(port = 3001): WebSocketServer {
+export function initWebSocketServer(port = 3001): WebSocketServer | null {
   if (wss) return wss;
+  if (initializing) return null;
+  initializing = true;
 
+  // Only run on server side
+  if (typeof window !== 'undefined') {
+    initializing = false;
+    return null;
+  }
   wss = new WebSocketServer({ port });
 
   wss.on('connection', (ws: WebSocket, req) => {
@@ -60,7 +63,17 @@ export function initWebSocketServer(port = 3001): WebSocketServer {
   });
 
   console.log(`[WS] WebSocket server running on port ${port}`);
+  initializing = false;
   return wss;
+}
+
+/**
+ * Idempotent helper to ensure WebSocket server is running.
+ * Safe to call from API routes on every request.
+ */
+export function ensureWebSocketServer(): void {
+  if (wss) return;
+  initWebSocketServer();
 }
 
 /**

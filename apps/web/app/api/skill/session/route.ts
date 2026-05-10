@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * POST /api/skill/session
@@ -13,21 +14,15 @@ export async function POST(req: NextRequest) {
     const sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const projectUuid = crypto.randomUUID();
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        sessionId,
-        projectUuid,
-        projectUrl: `/?project=${projectUuid}`,
-        createdAt: new Date().toISOString(),
-        templateId: templateId || null,
-      },
+    return apiSuccess({
+      sessionId,
+      projectUuid,
+      projectUrl: `/?project=${projectUuid}`,
+      createdAt: new Date().toISOString(),
+      templateId: templateId || null,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to create session');
   }
 }
 
@@ -36,24 +31,22 @@ export async function POST(req: NextRequest) {
  * Get session status.
  */
 export async function GET(req: NextRequest) {
-  const id = req.nextUrl.searchParams.get('id');
+  try {
+    const id = req.nextUrl.searchParams.get('id');
 
-  if (!id) {
-    return NextResponse.json(
-      { success: false, error: 'Session ID is required' },
-      { status: 400 }
-    );
-  }
+    if (!id) {
+      return apiError('Session ID is required', 400);
+    }
 
-  return NextResponse.json({
-    success: true,
-    data: {
+    return apiSuccess({
       sessionId: id,
       status: 'active',
       progress: 0,
       createdAt: new Date().toISOString(),
-    },
-  });
+    });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to fetch session');
+  }
 }
 
 /**
@@ -61,17 +54,15 @@ export async function GET(req: NextRequest) {
  * Terminate a session.
  */
 export async function DELETE(req: NextRequest) {
-  const id = req.nextUrl.searchParams.get('id');
+  try {
+    const id = req.nextUrl.searchParams.get('id');
 
-  if (!id) {
-    return NextResponse.json(
-      { success: false, error: 'Session ID is required' },
-      { status: 400 }
-    );
+    if (!id) {
+      return apiError('Session ID is required', 400);
+    }
+
+    return apiSuccess({ sessionId: id, status: 'terminated' });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to terminate session');
   }
-
-  return NextResponse.json({
-    success: true,
-    data: { sessionId: id, status: 'terminated' },
-  });
 }

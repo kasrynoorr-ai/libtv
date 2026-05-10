@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Music, Trash2, Loader2 } from 'lucide-react';
 import { PortHandle } from '@/components/canvas/PortHandle';
 import { NodeActionBar } from '@/components/canvas/NodeActionBar';
 import { Input } from '@/components/ui/input';
+import { useCanvasStore } from '@/hooks/useCanvasStore';
 import type { NodeComponentProps } from '@/types/canvas';
 
 export function AudioNode({
@@ -17,11 +18,25 @@ export function AudioNode({
   onDelete,
 }: NodeComponentProps) {
   const [audioUrl, setAudioUrl] = useState(node.data?.src || '');
+  const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const isGenerating = node.data?.status === 'generating';
 
+  // Sync from store when node data changes externally (e.g., generation complete)
+  useEffect(() => {
+    if (node.data?.src && node.data.src !== audioUrl) {
+      setAudioUrl(node.data.src);
+    }
+  }, [node.data?.src]);
+
+  // Auto-show preview when generation completes
+  const previewUrl = node.data?.previewUrl || node.data?.generatedUrl || audioUrl;
+
   const handleUrlChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setAudioUrl(e.target.value);
-  }, []);
+    const newUrl = e.target.value;
+    setAudioUrl(newUrl);
+    // Persist to store so URL survives re-renders
+    updateNodeData(node.id, { src: newUrl });
+  }, [node.id, updateNodeData]);
 
   return (
     <div
@@ -93,9 +108,9 @@ export function AudioNode({
               <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
               <span className="text-xs text-muted-foreground">生成中...</span>
             </div>
-          ) : node.data?.previewUrl || audioUrl ? (
+          ) : previewUrl ? (
             <audio
-              src={node.data?.previewUrl || audioUrl}
+              src={previewUrl}
               controls
               className="w-full h-full px-2 py-2"
             />

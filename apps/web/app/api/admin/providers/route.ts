@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * Provider & Model Management API
@@ -368,7 +369,7 @@ const DEFAULT_PROVIDERS: ProviderConfig[] = [
     baseUrl: 'http://localhost:11434',
     apiKey: '',
     status: 'inactive',
-    models: ['llama3.1', 'qwen2.5', 'deepseek-r1-local', 'mistral', 'gemma2', 'phi-4'],
+    models: ['llama3.1', 'qwen2.5', 'qwen2.5-coder', 'deepseek-coder-v2', 'deepseek-r1-local', 'mistral', 'gemma2', 'gemma4', 'gemma-4-31b', 'gemma-4-31b-jang', 'phi-4'],
     modelDetails: {
       'llama3.1': {
         name: 'Llama 3.1 (Local)', type: 'text',
@@ -379,6 +380,16 @@ const DEFAULT_PROVIDERS: ProviderConfig[] = [
         name: 'Qwen2.5 (Local)', type: 'text',
         capabilities: ['script-generation', 'scene-description', 'dialogue'],
         parameters: textParams(0.7, 4096, 8192), enabled: false,
+      },
+      'qwen2.5-coder': {
+        name: 'Qwen2.5 Coder (Local)', type: 'text',
+        capabilities: ['script-generation', 'code-generation', 'scene-description', 'dialogue'],
+        parameters: textParams(0.7, 8192, 16384), enabled: false,
+      },
+      'deepseek-coder-v2': {
+        name: 'DeepSeek Coder V2 (Local)', type: 'text',
+        capabilities: ['script-generation', 'code-generation', 'reasoning', 'polish'],
+        parameters: textParams(0.6, 8192, 16384), enabled: false,
       },
       'deepseek-r1-local': {
         name: 'DeepSeek R1 (Local)', type: 'text',
@@ -395,6 +406,21 @@ const DEFAULT_PROVIDERS: ProviderConfig[] = [
         capabilities: ['script-generation', 'polish'],
         parameters: textParams(0.7, 2048, 4096), enabled: false,
       },
+      'gemma4': {
+        name: 'Gemma 4 (Local)', type: 'text',
+        capabilities: ['script-generation', 'dialogue', 'reasoning', 'polish'],
+        parameters: textParams(0.7, 8192, 16384), enabled: false,
+      },
+      'gemma-4-31b': {
+        name: 'Gemma 4 31B (Local)', type: 'text',
+        capabilities: ['script-generation', 'dialogue', 'reasoning', 'polish', 'long-context'],
+        parameters: textParams(0.7, 16384, 32768), enabled: false,
+      },
+      'gemma-4-31b-jang': {
+        name: 'Gemma 4 31B Jang (Local)', type: 'text',
+        capabilities: ['script-generation', 'dialogue', 'reasoning', 'polish', 'long-context'],
+        parameters: textParams(0.7, 16384, 32768), enabled: false,
+      },
       'phi-4': {
         name: 'Phi-4 (Local)', type: 'text',
         capabilities: ['script-generation', 'reasoning'],
@@ -408,27 +434,28 @@ const DEFAULT_PROVIDERS: ProviderConfig[] = [
 // ─── GET — list all providers ──────────────────────────────────────────
 
 export async function GET() {
-  const safeProviders = DEFAULT_PROVIDERS.map((p) => ({
-    ...p,
-    apiKey: p.apiKey
-      ? p.apiKey.slice(0, 8) + '*'.repeat(Math.max(0, p.apiKey.length - 12)) + p.apiKey.slice(-4)
-      : '',
-  }));
+  try {
+    const safeProviders = DEFAULT_PROVIDERS.map((p) => ({
+      ...p,
+      apiKey: p.apiKey
+        ? p.apiKey.slice(0, 8) + '*'.repeat(Math.max(0, p.apiKey.length - 12)) + p.apiKey.slice(-4)
+        : '',
+    }));
 
-  const activeCount = safeProviders.filter((p) => p.status === 'active').length;
-  const totalModels = safeProviders.reduce((s, p) => s + Object.keys(p.modelDetails).length, 0);
-  const enabledModels = safeProviders.reduce(
-    (s, p) => s + Object.values(p.modelDetails).filter((m) => m.enabled).length, 0,
-  );
+    const activeCount = safeProviders.filter((p) => p.status === 'active').length;
+    const totalModels = safeProviders.reduce((s, p) => s + Object.keys(p.modelDetails).length, 0);
+    const enabledModels = safeProviders.reduce(
+      (s, p) => s + Object.values(p.modelDetails).filter((m) => m.enabled).length, 0,
+    );
 
-  return NextResponse.json({
-    success: true,
-    data: {
+    return apiSuccess({
       providers: safeProviders,
       total: safeProviders.length,
       stats: { active: activeCount, totalModels, enabledModels },
-    },
-  });
+    });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to fetch providers');
+  }
 }
 
 // ─── POST — update / toggle-model ──────────────────────────────────────
@@ -446,40 +473,44 @@ export async function POST(request: NextRequest) {
         } else {
           DEFAULT_PROVIDERS.push({ ...provider, createdAt: new Date().toISOString() });
         }
-        return NextResponse.json({ success: true, data: { id: provider.id } });
+        return apiSuccess({ id: provider.id });
       }
       case 'toggle-model': {
         const prov = DEFAULT_PROVIDERS.find((p) => p.id === providerId);
         if (!prov) {
-          return NextResponse.json({ success: false, error: 'Provider not found' }, { status: 404 });
+          return apiError('Provider not found', 404);
         }
         if (prov.modelDetails[modelId]) {
           prov.modelDetails[modelId].enabled = enabled;
         }
-        return NextResponse.json({ success: true, data: { providerId, modelId, enabled } });
+        return apiSuccess({ providerId, modelId, enabled });
       }
       default:
-        return NextResponse.json({ success: false, error: `Unknown action: ${action}` }, { status: 400 });
+        return apiError(`Unknown action: ${action}`, 400);
     }
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return handleApiError(error, 'Failed to update provider');
   }
 }
 
 // ─── DELETE ─────────────────────────────────────────────────────────────
 
 export async function DELETE(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get('id');
-  if (!id) {
-    return NextResponse.json({ success: false, error: 'Provider ID required' }, { status: 400 });
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    if (!id) {
+      return apiError('Provider ID required', 400);
+    }
+    const idx = DEFAULT_PROVIDERS.findIndex((p) => p.id === id);
+    if (idx === -1) {
+      return apiError('Provider not found', 404);
+    }
+    DEFAULT_PROVIDERS.splice(idx, 1);
+    return apiSuccess({ id });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to delete provider');
   }
-  const idx = DEFAULT_PROVIDERS.findIndex((p) => p.id === id);
-  if (idx === -1) {
-    return NextResponse.json({ success: false, error: 'Provider not found' }, { status: 404 });
-  }
-  DEFAULT_PROVIDERS.splice(idx, 1);
-  return NextResponse.json({ success: true, data: { id } });
 }
 
 // ─── PATCH — test connection / ollama pull ─────────────────────────────
@@ -492,7 +523,7 @@ export async function PATCH(request: NextRequest) {
     if (patchAction === 'test') {
       const provider = DEFAULT_PROVIDERS.find((p) => p.id === providerId);
       if (!provider) {
-        return NextResponse.json({ success: false, error: 'Provider not found' }, { status: 404 });
+        return apiError('Provider not found', 404);
       }
 
       // Ollama gets special handling — try actual local connection
@@ -505,45 +536,36 @@ export async function PATCH(request: NextRequest) {
           if (res.ok) {
             const data = await res.json();
             const localModels = (data.models || []).map((m: any) => m.name);
-            return NextResponse.json({
-              success: true,
-              data: {
-                status: 'active',
-                latency: '~5ms',
-                localModels,
-                message: `Ollama 已连接，发现 ${localModels.length} 个本地模型`,
-              },
+            return apiSuccess({
+              status: 'active',
+              latency: '~5ms',
+              localModels,
+              message: `Ollama 已连接，发现 ${localModels.length} 个本地模型`,
             });
           }
         } catch {
           // Ollama not running — return inactive
         }
-        return NextResponse.json({
-          success: true,
-          data: {
-            status: 'inactive',
-            latency: '-',
-            message: 'Ollama 未运行。请确保 Ollama 已启动 (ollama serve)',
-            localModels: [],
-          },
+        return apiSuccess({
+          status: 'inactive',
+          latency: '-',
+          message: 'Ollama 未运行。请确保 Ollama 已启动 (ollama serve)',
+          localModels: [],
         });
       }
 
       // Mock connection test for other providers
       const latency = Math.floor(Math.random() * 200) + 50;
       const success = Math.random() > 0.2;
-      return NextResponse.json({
-        success: true,
-        data: {
-          status: success ? 'active' : 'error',
-          latency: `${latency}ms`,
-          message: success ? '连接成功' : '连接超时，请检查 API 密钥和端点配置',
-        },
+      return apiSuccess({
+        status: success ? 'active' : 'error',
+        latency: `${latency}ms`,
+        message: success ? '连接成功' : '连接超时，请检查 API 密钥和端点配置',
       });
     }
 
-    return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return apiError('Unknown action', 400);
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to test provider connection');
   }
 }

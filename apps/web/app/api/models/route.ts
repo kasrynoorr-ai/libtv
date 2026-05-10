@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * Available AI models configuration.
@@ -86,48 +87,43 @@ const MODELS = [
   },
 ];
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const type = searchParams.get('type');
-  const nodeType = searchParams.get('node');
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const type = searchParams.get('type');
+    const nodeType = searchParams.get('node');
 
-  let result = [...MODELS];
+    let result = [...MODELS];
 
-  if (type) {
-    result = result.filter((m) => m.type === type);
-  }
+    if (type) {
+      result = result.filter((m) => m.type === type);
+    }
 
-  if (nodeType) {
-    result = result.filter((m) => m.nodeTypes.includes(nodeType));
-  }
+    if (nodeType) {
+      result = result.filter((m) => m.nodeTypes.includes(nodeType));
+    }
 
-  return NextResponse.json({
-    success: true,
-    data: {
+    return apiSuccess({
       models: result,
       total: result.length,
-    },
-  });
+    });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to fetch models');
+  }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { modelId, action, params } = body;
 
     if (!modelId || !action) {
-      return NextResponse.json(
-        { success: false, error: 'modelId and action are required' },
-        { status: 400 }
-      );
+      return apiError('modelId and action are required', 400);
     }
 
     const model = MODELS.find((m) => m.id === modelId);
     if (!model) {
-      return NextResponse.json(
-        { success: false, error: `Model not found: ${modelId}` },
-        { status: 404 }
-      );
+      return apiError(`Model not found: ${modelId}`, 404);
     }
 
     // Handle different actions
@@ -140,25 +136,16 @@ export async function POST(request: Request) {
           body: JSON.stringify(params || {}),
         });
         const data = await response.json();
-        return NextResponse.json({ success: true, data });
+        return apiSuccess(data);
       }
       case 'test': {
         // Test connection
-        return NextResponse.json({
-          success: true,
-          data: { status: 'online', latency: `${Math.floor(Math.random() * 500) + 100}ms` },
-        });
+        return apiSuccess({ status: 'online', latency: `${Math.floor(Math.random() * 500) + 100}ms` });
       }
       default:
-        return NextResponse.json(
-          { success: false, error: `Unknown action: ${action}` },
-          { status: 400 }
-        );
+        return apiError(`Unknown action: ${action}`, 400);
     }
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to process model action');
   }
 }

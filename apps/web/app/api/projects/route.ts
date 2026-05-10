@@ -1,20 +1,20 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * GET /api/projects
  * List all projects for the current user.
  */
 export async function GET(req: NextRequest) {
-  // Mock: return empty project list
-  // In production, fetch from database:
-  // const projects = await prisma.project.findMany({ where: { userId } })
+  try {
+    // Mock: return empty project list
+    // In production, fetch from database:
+    // const projects = await prisma.project.findMany({ where: { userId } })
 
-  return NextResponse.json({
-    success: true,
-    data: {
-      projects: [],
-    },
-  });
+    return apiSuccess({ projects: [] });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to fetch projects');
+  }
 }
 
 /**
@@ -26,6 +26,10 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { id, title, viewport, nodes, edges } = body;
 
+    if (!id && !title) {
+      return apiError('Project title is required', 400);
+    }
+
     // Mock: return the saved project
     // In production:
     // const project = await prisma.project.upsert({
@@ -34,19 +38,13 @@ export async function POST(req: NextRequest) {
     //   update: { title, viewport, nodes, edges },
     // })
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: id || `proj-${Date.now()}`,
-        title: title || '未命名项目',
-        savedAt: new Date().toISOString(),
-      },
+    return apiSuccess({
+      id: id || `proj-${Date.now()}`,
+      title: title || '未命名项目',
+      savedAt: new Date().toISOString(),
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to save project');
   }
 }
 
@@ -55,17 +53,15 @@ export async function POST(req: NextRequest) {
  * Delete a project.
  */
 export async function DELETE(req: NextRequest) {
-  const id = req.nextUrl.searchParams.get('id');
+  try {
+    const id = req.nextUrl.searchParams.get('id');
 
-  if (!id) {
-    return NextResponse.json(
-      { success: false, error: 'Project ID is required' },
-      { status: 400 }
-    );
+    if (!id) {
+      return apiError('Project ID is required', 400);
+    }
+
+    return apiSuccess({ deleted: true });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to delete project');
   }
-
-  return NextResponse.json({
-    success: true,
-    data: { deleted: true },
-  });
 }

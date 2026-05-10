@@ -31,6 +31,7 @@ export interface CanvasEdge {
 export interface CanvasState {
   // Viewport
   viewport: Viewport;
+  setViewport: (partial: Partial<Viewport>) => void;
 
   // Nodes
   nodes: CanvasNode[];
@@ -45,8 +46,12 @@ export interface CanvasState {
   connectionStart: { nodeId: string; handleId: string } | null;
   connectionEnd: { x: number; y: number } | null;
 
-  // Actions
-  setViewport: (viewport: Partial<Viewport>) => void;
+  // Undo/Redo
+  undoStack: string[];
+  redoStack: string[];
+  undo: () => void;
+  redo: () => void;
+  _saveSnapshot: () => void;
   addNode: (type: NodeType, position: { x: number; y: number }) => CanvasNode;
   updateNodePosition: (id: string, position: { x: number; y: number }) => void;
   updateNodeData: (id: string, data: Partial<Record<string, any>>) => void;

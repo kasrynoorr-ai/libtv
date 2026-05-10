@@ -23,7 +23,7 @@ interface ModelState {
 // Default model per mode
 const DEFAULT_MODELS: Record<ProviderMode, string> = {
   cloud: 'gvlm-3.1',
-  ollama: 'ollama-qwen2.5',
+  ollama: 'ollama-qwen2.5-coder',
 };
 
 export const useModelStore = create<ModelState>((set) => ({

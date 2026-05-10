@@ -94,6 +94,52 @@ npm test -- --watch
 > 2. ✅ 测试通过截图或日志片段
 > 3. ✅ 手动验证步骤说明
 
+## 🧠 已安装 Skills（D:\claude\skills\）
+
+> 以下 skills 已安装到 `D:\claude\skills\`，在 Claude Code 中输入对应斜杠命令即可激活。
+
+### 写网页 / UI 设计
+| 命令 | 来源 | 用途 |
+|---|---|---|
+| `/ui-ux-pro-max` | ui-ux-pro-max-skill | ⭐ **写网页首选** — 67 种 UI 风格、161 配色、57 字体搭配、99 UX 规则 |
+| `/frontend-design` | anthropics/skills | 官方前端设计规范 skill |
+| `/canvas-design` | anthropics/skills | Canvas/图形设计 |
+
+### 工程方法 & 代码质量
+| 命令 | 来源 | 用途 |
+|---|---|---|
+| `/superpowers` | obra/superpowers | 5 步工程法：脑暴→计划→实现→测试→审查 |
+| `/grill-me` | mattpocock/skills | **编码前必用** — AI 追问细节，对齐需求再动手 |
+| `/grill-with-docs` | mattpocock/skills | 同上 + 生成领域文档和 ADR |
+| `/tdd` | mattpocock/skills | 红绿重构 TDD 循环 |
+| `/diagnose` | mattpocock/skills | 系统性 bug 诊断 |
+| `/to-prd` | mattpocock/skills | 对话内容 → PRD → GitHub Issue |
+| `/improve-codebase-architecture` | mattpocock/skills | 拯救混乱架构 |
+| `/zoom-out` | mattpocock/skills | 从全局视角理解代码 |
+
+### 提效工具
+| 命令 | 来源 | 用途 |
+|---|---|---|
+| `/caveman` | mattpocock/skills | 🪨 **省 token ~75%** — 极简沟通模式 |
+| `/to-issues` | mattpocock/skills | 把计划拆成可认领的 GitHub Issues |
+| `/triage` | mattpocock/skills | 状态机式 issue 分类管理 |
+
+### 文档 & 办公
+| 命令 | 来源 | 用途 |
+|---|---|---|
+| `/docx` | anthropics/skills | 生成 Word 文档 |
+| `/pdf` | anthropics/skills | 生成/填写 PDF |
+| `/pptx` | anthropics/skills | 生成 PPT 演示文稿 |
+| `/xlsx` | anthropics/skills | 生成 Excel 表格 |
+
+### AI / API 开发
+| 命令 | 来源 | 用途 |
+|---|---|---|
+| `/claude-api` | anthropics/skills | Claude API 集成参考 (Python/TS/Go/Java) |
+| `/mcp-builder` | anthropics/skills | 构建 MCP 服务器 |
+
+> 💡 **提示**: 写页面/组件前先跑 `/ui-ux-pro-max` 出设计系统，开工前跑 `/grill-me` 对齐需求，写代码时跑 `/tdd` 保质量。
+
 ## 🔄 会话管理技巧
 
 ### 防止上下文溢出
@@ -109,7 +155,6 @@ npm test -- --watch
 - 用户偏好：代码注释使用**中文**，提交消息使用**英文**
 - 优先使用 `pnpm` 而非 `npm`（如已安装）
 - 遇到权限问题时，先用 `git status` 检查文件状态
-```
 
 ### 💡 CLAUDE.md 使用技巧
 

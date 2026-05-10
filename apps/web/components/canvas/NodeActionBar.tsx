@@ -12,6 +12,7 @@ import {
   Plus,
   Cloud,
   Cpu,
+  Clock,
 } from 'lucide-react';
 import { AVAILABLE_MODELS, type AIModel } from '@/types/models';
 import { useCanvasStore } from '@/hooks/useCanvasStore';
@@ -34,11 +35,12 @@ interface NodeActionBarProps {
 const NODE_TYPE_MODEL_IDS: Record<string, string[]> = {
   text: [
     'gvlm-3.1', 'qwen-max', 'deepseek-v4', 'kimi-k2', 'gemini-2.0-flash', 'gpt-4o',
-    'ollama-llama3.1', 'ollama-qwen2.5', 'ollama-deepseek-r1', 'ollama-mistral', 'ollama-gemma2', 'ollama-phi4',
+    'ollama-llama3.1', 'ollama-qwen2.5', 'ollama-qwen2.5-coder', 'ollama-deepseek-coder-v2',
+    'ollama-deepseek-r1', 'ollama-gemma4', 'ollama-gemma-4-31b', 'ollama-gemma-4-31b-jang', 'ollama-mistral', 'ollama-gemma2', 'ollama-phi4',
   ],
   script: [
     'gvlm-3.1', 'qwen-max', 'deepseek-v4', 'kimi-k2', 'gemini-2.0-flash', 'gpt-4o',
-    'ollama-llama3.1', 'ollama-qwen2.5', 'ollama-deepseek-r1',
+    'ollama-llama3.1', 'ollama-qwen2.5', 'ollama-qwen2.5-coder', 'ollama-deepseek-coder-v2', 'ollama-deepseek-r1', 'ollama-gemma4', 'ollama-gemma-4-31b', 'ollama-gemma-4-31b-jang',
   ],
   image: ['lib-nano-pro', 'lib-nano', 'jimeng-2.0'],
   video: ['seedance-2.0', 'kling-3.0'],
@@ -54,10 +56,18 @@ const ASPECT_RATIOS = [
   { label: '3:4', value: '3:4' },
 ];
 
+const DURATIONS = [
+  { label: '5s', value: '5' },
+  { label: '10s', value: '10' },
+  { label: '15s', value: '15' },
+  { label: '30s', value: '30' },
+];
+
 export function NodeActionBar({ nodeId, nodeType }: NodeActionBarProps) {
   const [prompt, setPrompt] = useState('');
   const [selectedModelId, setSelectedModelId] = useState('');
   const [aspectRatio, setAspectRatio] = useState('16:9');
+  const [duration, setDuration] = useState('5');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [batchCount, setBatchCount] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -73,13 +83,19 @@ export function NodeActionBar({ nodeId, nodeType }: NodeActionBarProps) {
 
   const availableModelIds = NODE_TYPE_MODEL_IDS[nodeType] || NODE_TYPE_MODEL_IDS.text!;
 
-  // Filter models by provider mode (stable reference via useMemo)
+  // Filter models by provider mode.
+  // For node types with NO ollama models (image/video/audio), always show cloud models
+  // regardless of the provider toggle.
+  const hasOllamaModels = availableModelIds.some((id) => id.startsWith('ollama-'));
   const filteredModelIds = useMemo(() => {
     return availableModelIds.filter((id) => {
+      // If this node type has no ollama models, show all models always
+      if (!hasOllamaModels) return true;
+      // Otherwise filter by provider toggle
       if (provider === 'ollama') return id.startsWith('ollama-');
       return !id.startsWith('ollama-');
     });
-  }, [availableModelIds, provider]);
+  }, [availableModelIds, provider, hasOllamaModels]);
 
   const availableModels = filteredModelIds
     .map((id) => AVAILABLE_MODELS.find((m) => m.id === id))
@@ -87,6 +103,7 @@ export function NodeActionBar({ nodeId, nodeType }: NodeActionBarProps) {
 
   const selectedModel = availableModels.find((m) => m.id === selectedModelId);
   const hasAspectRatio = nodeType === 'image' || nodeType === 'video';
+  const hasDuration = nodeType === 'video';
 
   // Handle translation
   const handleTranslate = useCallback(async () => {
@@ -144,6 +161,7 @@ export function NodeActionBar({ nodeId, nodeType }: NodeActionBarProps) {
         type: selectedModel?.type as any,
         params: {
           aspectRatio: hasAspectRatio ? aspectRatio : undefined,
+          duration: hasDuration ? duration : undefined,
           batchCount,
           temperature,
         },
@@ -170,7 +188,7 @@ export function NodeActionBar({ nodeId, nodeType }: NodeActionBarProps) {
     } finally {
       setIsGenerating(false);
     }
-  }, [prompt, selectedModelId, selectedModel, hasAspectRatio, aspectRatio, batchCount, temperature, nodeId, updateNodeData]);
+  }, [prompt, selectedModelId, selectedModel, hasAspectRatio, aspectRatio, hasDuration, duration, batchCount, temperature, nodeId, updateNodeData]);
 
   // Rehydrate from node data
   React.useEffect(() => {
@@ -291,6 +309,24 @@ export function NodeActionBar({ nodeId, nodeType }: NodeActionBarProps) {
               ))}
             </SelectContent>
           </Select>
+        )}
+
+        {/* Duration - for video only */}
+        {hasDuration && (
+          <div className="flex items-center gap-1 bg-zinc-800 border border-zinc-700 rounded-md h-6 px-1.5">
+            <Clock className="w-2.5 h-2.5 text-zinc-500 shrink-0" />
+            <select
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+              className="bg-transparent text-[10px] text-zinc-300 outline-none w-10 cursor-pointer"
+            >
+              {DURATIONS.map((d) => (
+                <option key={d.value} value={d.value} className="bg-zinc-800">
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
 
         <div className="flex-1" />

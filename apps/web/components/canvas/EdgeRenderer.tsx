@@ -32,7 +32,11 @@ function createBezierPath(
   return `M ${x1} ${y1} C ${x1 + controlOffset} ${y1}, ${x2 - controlOffset} ${y2}, ${x2} ${y2}`;
 }
 
-export function EdgeRenderer() {
+interface EdgeRendererProps {
+  onEdgeContextMenu?: (edge: CanvasEdge, screenPos: { x: number; y: number }) => void;
+}
+
+export function EdgeRenderer({ onEdgeContextMenu }: EdgeRendererProps) {
   const edges = useCanvasStore((s) => s.edges);
   const nodes = useCanvasStore((s) => s.nodes);
   const selectEdge = useCanvasStore((s) => s.selectEdge);
@@ -94,6 +98,12 @@ export function EdgeRenderer() {
                 onClick={(e) => {
                   e.stopPropagation();
                   selectEdge(edge.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  selectEdge(edge.id);
+                  onEdgeContextMenu?.(edge, { x: e.clientX, y: e.clientY });
                 }}
               />
 

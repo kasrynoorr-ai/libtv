@@ -9,13 +9,39 @@ import { NodeRenderer } from './NodeRenderer';
 import { EdgeRenderer } from './EdgeRenderer';
 import { ConnectionLine } from './ConnectionLine';
 import { ConnectionContextMenu } from './ConnectionContextMenu';
+import { EdgeContextMenu } from './EdgeContextMenu';
+import { generate } from '@/lib/generation';
+import { useModelStore } from '@/stores/useModelStore';
 import type { NodeType } from '@/types/canvas';
+
+/** Default models used when auto-generating from edge right-click */
+const CLOUD_DEFAULTS: Record<string, string> = {
+  text: 'deepseek-v4',
+  image: 'lib-nano-pro',
+  video: 'seedance-2.0',
+  audio: 'lib-tts-1',
+  script: 'deepseek-v4',
+  video_composite: 'seedance-2.0',
+  character: 'deepseek-v4',
+};
+
+const OLLAMA_DEFAULTS: Record<string, string> = {
+  text: 'ollama-qwen2.5-coder',
+  script: 'ollama-qwen2.5-coder',
+  character: 'ollama-qwen2.5-coder',
+};
 
 export function InfiniteCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [edgeContextMenu, setEdgeContextMenu] = useState<{
+    edge: import('@/types/canvas').CanvasEdge;
+    screenPos: { x: number; y: number };
+  } | null>(null);
+  const edgeContextMenuRef = useRef(edgeContextMenu);
+  edgeContextMenuRef.current = edgeContextMenu;
 
   const viewport = useCanvasStore((s) => s.viewport);
   const nodes = useCanvasStore((s) => s.nodes);
@@ -79,10 +105,16 @@ export function InfiniteCanvas() {
       }
 
       if (e.code === 'Escape') {
-        if (isConnecting) {
-          endConnection();
+        // Close edge context menu first if open
+        if (edgeContextMenuRef.current) {
+          setEdgeContextMenu(null);
+          return;
+        }
+        const store = useCanvasStore.getState();
+        if (store.isConnecting) {
+          store.endConnection();
         } else {
-          selectNode(null);
+          store.selectNode(null);
         }
         return;
       }
@@ -245,6 +277,69 @@ export function InfiniteCanvas() {
     endConnection();
   }, [endConnection]);
 
+  // ── Edge Context Menu ────────────────────────────────
+
+  const handleEdgeContextMenu = useCallback(
+    (edge: import('@/types/canvas').CanvasEdge, screenPos: { x: number; y: number }) => {
+      setEdgeContextMenu({ edge, screenPos });
+    },
+    []
+  );
+
+  const handleEdgeGenerate = useCallback(async (edgeId: string) => {
+    const state = useCanvasStore.getState();
+    const edge = state.edges.find((e) => e.id === edgeId);
+    if (!edge) return;
+
+    const sourceNode = state.nodes.find((n) => n.id === edge.source);
+    const targetNode = state.nodes.find((n) => n.id === edge.target);
+    if (!sourceNode || !targetNode) return;
+
+    // Read source content: prefer AI-generated, fall back to user-typed
+    const sourceContent =
+      sourceNode.data.generatedContent || sourceNode.data.content || '';
+    if (!sourceContent) return;
+
+    // Pick the right model for the target node's type
+    const provider = useModelStore.getState().provider;
+    let modelId: string;
+    if (provider === 'ollama' && OLLAMA_DEFAULTS[targetNode.type]) {
+      modelId = OLLAMA_DEFAULTS[targetNode.type];
+    } else {
+      modelId = CLOUD_DEFAULTS[targetNode.type] || 'deepseek-v4';
+    }
+
+    const { updateNodeData } = useCanvasStore.getState();
+
+    // Set node to generating state and close menu
+    updateNodeData(targetNode.id, {
+      prompt: sourceContent,
+      modelId,
+      status: 'generating',
+    });
+    setEdgeContextMenu(null);
+
+    // Trigger generation
+    const genResult = await generate({
+      prompt: sourceContent,
+      modelId,
+      type: targetNode.type as any,
+    });
+
+    if (genResult.success) {
+      updateNodeData(targetNode.id, {
+        status: 'completed',
+        generatedContent: genResult.data?.content || '',
+        generatedUrl: genResult.data?.url || '',
+      });
+    } else {
+      updateNodeData(targetNode.id, {
+        status: 'error',
+        error: genResult.error || '生成失败',
+      });
+    }
+  }, []);
+
   // Context menu prevention
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -299,7 +394,7 @@ export function InfiniteCanvas() {
           >
             {/* SVG Edge Layer */}
             <div className="absolute inset-0" style={{ pointerEvents: 'auto' }}>
-              <EdgeRenderer />
+              <EdgeRenderer onEdgeContextMenu={handleEdgeContextMenu} />
             </div>
 
             {/* Connection drag line */}
@@ -330,6 +425,29 @@ export function InfiniteCanvas() {
               onClose={handleCloseContextMenu}
               viewport={viewport}
             />
+          )}
+
+          {/* Edge context menu (right-click on existing edges) */}
+          {edgeContextMenu && (
+            (() => {
+              const sourceNode = nodes.find((n) => n.id === edgeContextMenu.edge.source);
+              const targetNode = nodes.find((n) => n.id === edgeContextMenu.edge.target);
+              if (!sourceNode || !targetNode) return null;
+              const sourceHasContent = !!(
+                sourceNode.data?.generatedContent || sourceNode.data?.content
+              );
+              return (
+                <EdgeContextMenu
+                  edge={edgeContextMenu.edge}
+                  sourceNode={sourceNode}
+                  targetNode={targetNode}
+                  sourceHasContent={sourceHasContent}
+                  position={edgeContextMenu.screenPos}
+                  onGenerate={handleEdgeGenerate}
+                  onClose={() => setEdgeContextMenu(null)}
+                />
+              );
+            })()
           )}
         </div>
       </div>

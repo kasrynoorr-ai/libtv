@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
+import { ensureWebSocketServer, broadcastProgress, broadcastComplete, broadcastError } from '@/lib/websocket/server';
 
 /**
  * POST /api/generate
@@ -24,19 +26,19 @@ const OLLAMA_BASE = 'http://localhost:11434';
 
 export async function POST(req: NextRequest) {
   try {
+    // Ensure WebSocket server is running for real-time progress
+    ensureWebSocketServer();
+
     const body = await req.json();
     const { prompt, modelId, params, provider, apiKey, baseUrl, ollamaModel } = body;
 
     if (!prompt) {
-      return NextResponse.json(
-        { success: false, error: 'prompt is required' },
-        { status: 400 },
-      );
+      return apiError('prompt is required', 400);
     }
 
     // ── 1. Ollama local models ───────────────────────────────────────
     if (provider === 'ollama' || modelId?.startsWith('ollama-')) {
-      return handleOllama(prompt, ollamaModel || modelId?.replace('ollama-', '') || 'llama3.1', params);
+      return handleOllama(prompt, ollamaModel || modelId?.replace('ollama-', '') || 'qwen2.5-coder', params);
     }
 
     // ── 2. OpenAI-compatible APIs (OpenAI, Qwen, DeepSeek, Moonshot, Custom) ──
@@ -63,27 +65,58 @@ export async function POST(req: NextRequest) {
     const inferredType = inferTypeFromPrompt(prompt);
     const result = await generateMock(inferredType, modelId || 'auto', prompt, params);
     return NextResponse.json({ success: true, data: { ...result, modelId: modelId || 'auto' } });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message || 'Generation failed' },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Generation failed');
   }
 }
 
 // ─── Ollama Handler ──────────────────────────────────────────────────
 
+/**
+ * Call Ollama's /api/chat endpoint with a messages array.
+ * Supports: system prompt, temperature, maxTokens, streaming.
+ * Returns a unified response compatible with the rest of the app.
+ */
 async function handleOllama(prompt: string, model: string, params?: any) {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 120000); // 2 min timeout for local models
+    // Use the model name as-is. Ollama resolves the correct tag automatically.
+    // e.g. "qwen2.5-coder" finds "qwen2.5-coder:7b" if that's what's installed.
+    // Do NOT append ":latest" — that breaks models installed with a specific tag.
+    const cleanModel = model;
 
-    const res = await fetch(`${OLLAMA_BASE}/api/generate`, {
+    const controller = new AbortController();
+    // 2 min timeout for local models (can be slow on CPU)
+    const timeout = setTimeout(() => controller.abort(), (params?.timeout || 120) * 1000);
+
+    // Check if Ollama is reachable first
+    const healthCheck = await fetch(`${OLLAMA_BASE}/api/tags`, {
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => null);
+    if (!healthCheck?.ok) {
+      throw new Error(
+        '无法连接到 Ollama 服务。请确保: (1) Ollama 已安装并运行 (ollama serve) (2) Ollama 在默认端口 11434',
+      );
+    }
+
+    // Build chat messages — use Ollama's /api/chat for chat-tuned models
+    // which handles system messages and conversation format properly
+    const messages: { role: string; content: string }[] = [];
+
+    // Add system prompt for video script generation tasks
+    const sysPrompt = params?.type === 'script' || params?.type === 'text'
+      ? '你是一个专业的视频创作助手。请根据用户的需求生成高质量的创意内容。用中文回答。'
+      : '你是一个有用的 AI 助手。请用中文回答。';
+    messages.push({ role: 'system', content: sysPrompt });
+
+    // User prompt
+    messages.push({ role: 'user', content: prompt });
+
+    const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model,
-        prompt,
+        model: cleanModel,
+        messages,
         stream: false,
         options: {
           temperature: params?.temperature ?? 0.7,
@@ -96,16 +129,23 @@ async function handleOllama(prompt: string, model: string, params?: any) {
 
     if (!res.ok) {
       const errorText = await res.text().catch(() => '');
-      throw new Error(`Ollama error (${res.status}): ${errorText}`);
+      // Detect common Ollama errors
+      if (res.status === 404) {
+        throw new Error(`模型 "${model}" 未找到。请先在 Ollama 中拉取: ollama pull ${model}`);
+      }
+      throw new Error(`Ollama 错误 (${res.status}): ${errorText}`);
     }
 
     const data = await res.json();
 
+    // /api/chat returns { message: { role, content }, done, ... }
+    const content = data.message?.content || data.response || '';
+
     return NextResponse.json({
       success: true,
       data: {
-        content: data.response,
-        modelId: `ollama-${model}`,
+        content,
+        modelId: `ollama-${model.split(':')[0]}`,
         type: 'text',
         jobId: `ollama-${Date.now()}`,
         status: 'completed',
@@ -115,13 +155,21 @@ async function handleOllama(prompt: string, model: string, params?: any) {
       },
     });
   } catch (error: any) {
-    // Check if Ollama is running
-    return NextResponse.json({
-      success: false,
-      error: `Ollama 调用失败: ${error.message}${
-        error.message?.includes('fetch') ? '。请确保 Ollama 已启动 (ollama serve)' : ''
-      }`,
-    });
+    // Connection refused (Ollama not running)
+    if (error?.cause?.code === 'ECONNREFUSED' || error?.message?.includes('fetch failed')) {
+      return apiError(
+        'Ollama 连接被拒绝。请确保 Ollama 服务已启动 (在终端执行 ollama serve)',
+        503,
+      );
+    }
+    // Timeout (model too slow or not loaded)
+    if (error?.name === 'TimeoutError' || error?.message?.includes('aborted')) {
+      return apiError(
+        `Ollama 请求超时。模型 "${model}" 可能尚未加载到内存，请稍后再试或使用更小的模型`,
+        504,
+      );
+    }
+    return apiError(`Ollama 调用失败: ${error.message}`, 500);
   }
 }
 
@@ -232,10 +280,7 @@ async function handleOpenAICompatible(
       },
     });
   } catch (error: any) {
-    return NextResponse.json({
-      success: false,
-      error: `API 调用失败: ${error.message}`,
-    });
+    return apiError(`API 调用失败: ${error.message}`, 500);
   }
 }
 
@@ -304,10 +349,7 @@ async function handleGemini(
       },
     });
   } catch (error: any) {
-    return NextResponse.json({
-      success: false,
-      error: `Gemini 调用失败: ${error.message}`,
-    });
+    return apiError(`Gemini 调用失败: ${error.message}`, 500);
   }
 }
 

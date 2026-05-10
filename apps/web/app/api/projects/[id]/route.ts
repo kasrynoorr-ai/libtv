@@ -1,21 +1,20 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * GET /api/projects/[id]
  * Get a single project with full canvas state.
+ * In production: const project = await prisma.project.findUnique({ where: { id } })
  */
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const { id } = params;
+  try {
+    const { id } = params;
 
-  // Mock: return empty project
-  // In production: const project = await prisma.project.findUnique({ where: { id } })
-
-  return NextResponse.json({
-    success: true,
-    data: {
+    // Mock: return empty project
+    return apiSuccess({
       id,
       title: '未命名项目',
       viewport: { x: 0, y: 0, zoom: 1 },
@@ -23,8 +22,10 @@ export async function GET(
       edges: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    },
-  });
+    });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to fetch project');
+  }
 }
 
 /**
@@ -38,18 +39,12 @@ export async function PATCH(
   try {
     const body = await req.json();
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: params.id,
-        ...body,
-        updatedAt: new Date().toISOString(),
-      },
+    return apiSuccess({
+      id: params.id,
+      ...body,
+      updatedAt: new Date().toISOString(),
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to update project');
   }
 }

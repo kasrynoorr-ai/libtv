@@ -181,6 +181,28 @@ export const AVAILABLE_MODELS: AIModel[] = [
     ],
   },
   {
+    id: 'ollama-qwen2.5-coder',
+    name: 'Qwen2.5 Coder (本地)',
+    provider: 'ollama',
+    type: 'text',
+    capabilities: ['script-generation', 'code-generation', 'scene-description', 'dialogue'],
+    parameters: [
+      { key: 'temperature', label: '创造性', type: 'slider', min: 0, max: 2, step: 0.1, default: 0.7 },
+      { key: 'maxTokens', label: '最大长度', type: 'slider', min: 256, max: 16384, step: 512, default: 8192 },
+    ],
+  },
+  {
+    id: 'ollama-deepseek-coder-v2',
+    name: 'DeepSeek Coder V2 (本地)',
+    provider: 'ollama',
+    type: 'text',
+    capabilities: ['script-generation', 'code-generation', 'reasoning', 'polish'],
+    parameters: [
+      { key: 'temperature', label: '创造性', type: 'slider', min: 0, max: 2, step: 0.1, default: 0.6 },
+      { key: 'maxTokens', label: '最大长度', type: 'slider', min: 256, max: 16384, step: 512, default: 8192 },
+    ],
+  },
+  {
     id: 'ollama-deepseek-r1',
     name: 'DeepSeek R1 (本地)',
     provider: 'ollama',
@@ -189,6 +211,39 @@ export const AVAILABLE_MODELS: AIModel[] = [
     parameters: [
       { key: 'temperature', label: '创造性', type: 'slider', min: 0, max: 2, step: 0.1, default: 0.6 },
       { key: 'maxTokens', label: '最大长度', type: 'slider', min: 256, max: 8192, step: 256, default: 4096 },
+    ],
+  },
+  {
+    id: 'ollama-gemma4',
+    name: 'Gemma 4 (本地)',
+    provider: 'ollama',
+    type: 'text',
+    capabilities: ['script-generation', 'dialogue', 'reasoning', 'polish'],
+    parameters: [
+      { key: 'temperature', label: '创造性', type: 'slider', min: 0, max: 2, step: 0.1, default: 0.7 },
+      { key: 'maxTokens', label: '最大长度', type: 'slider', min: 256, max: 16384, step: 512, default: 8192 },
+    ],
+  },
+  {
+    id: 'ollama-gemma-4-31b',
+    name: 'Gemma 4 31B (本地)',
+    provider: 'ollama',
+    type: 'text',
+    capabilities: ['script-generation', 'dialogue', 'reasoning', 'polish', 'long-context'],
+    parameters: [
+      { key: 'temperature', label: '创造性', type: 'slider', min: 0, max: 2, step: 0.1, default: 0.7 },
+      { key: 'maxTokens', label: '最大长度', type: 'slider', min: 256, max: 32768, step: 1024, default: 16384 },
+    ],
+  },
+  {
+    id: 'ollama-gemma-4-31b-jang',
+    name: 'Gemma 4 31B Jang (本地)',
+    provider: 'ollama',
+    type: 'text',
+    capabilities: ['script-generation', 'dialogue', 'reasoning', 'polish', 'long-context'],
+    parameters: [
+      { key: 'temperature', label: '创造性', type: 'slider', min: 0, max: 2, step: 0.1, default: 0.7 },
+      { key: 'maxTokens', label: '最大长度', type: 'slider', min: 256, max: 32768, step: 1024, default: 16384 },
     ],
   },
   {

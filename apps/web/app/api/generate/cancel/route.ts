@@ -1,35 +1,29 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * POST /api/generate/cancel
  * Cancel a running generation job.
+ * In production: call BullMQ job.remove() or abort the task.
+ * For development, simply acknowledges cancellation.
  */
 export async function POST(req: NextRequest) {
   try {
     const { jobId } = await req.json();
 
     if (!jobId) {
-      return NextResponse.json(
-        { success: false, error: 'jobId is required' },
-        { status: 400 }
-      );
+      return apiError('jobId is required', 400);
     }
 
-    // For mock implementation, simply acknowledge cancellation
-    // In production: call BullMQ job.remove() or abort the task
+    // Mock: acknowledge cancellation
+    // In production: call BullMQ job.remove() or abort the provider task
     console.log(`[Generate] Cancel job: ${jobId}`);
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        jobId,
-        status: 'cancelled',
-      },
+    return apiSuccess({
+      jobId,
+      status: 'cancelled',
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to cancel generation');
   }
 }

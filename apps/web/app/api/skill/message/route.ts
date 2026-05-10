@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * POST /api/skill/message
@@ -19,24 +20,15 @@ export async function POST(req: NextRequest) {
     const { sessionId, type, prompt, context } = await req.json();
 
     if (!sessionId) {
-      return NextResponse.json(
-        { success: false, error: 'sessionId is required' },
-        { status: 400 }
-      );
+      return apiError('sessionId is required', 400);
     }
 
     if (!type || !['script', 'image', 'video', 'edit'].includes(type)) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid message type. Must be: script, image, video, or edit' },
-        { status: 400 }
-      );
+      return apiError('Invalid message type. Must be: script, image, video, or edit', 400);
     }
 
     if (!prompt) {
-      return NextResponse.json(
-        { success: false, error: 'prompt is required' },
-        { status: 400 }
-      );
+      return apiError('prompt is required', 400);
     }
 
     // Mock response: return created node information
@@ -59,14 +51,8 @@ export async function POST(req: NextRequest) {
       message: `Successfully created ${type} node from prompt`,
     };
 
-    return NextResponse.json({
-      success: true,
-      data: responseData,
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+    return apiSuccess(responseData);
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to process message');
   }
 }

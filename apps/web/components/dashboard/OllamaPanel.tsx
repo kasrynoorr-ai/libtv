@@ -33,26 +33,35 @@ interface LocalModel {
 }
 
 /**
- * Map Ollama model names to our internal prefixed IDs.
- * E.g. 'qwen2.5:latest' -> 'ollama-qwen2.5'
+ * Given a raw Ollama model name (e.g. "qwen2.5:latest" or "llama3.1"),
+ * return the internal model ID we use across the app (e.g. "ollama-qwen2.5").
  */
-function normalizeModelName(name: string): string {
-  // Remove :latest suffix and any tag
+function toInternalModelId(name: string): string {
   const base = name.split(':')[0].toLowerCase();
-  // Map common model names to our IDs
+  // Known model name mapping for consistency
   const map: Record<string, string> = {
     'llama3.1': 'ollama-llama3.1',
     'llama3': 'ollama-llama3.1',
     'qwen2.5': 'ollama-qwen2.5',
     'qwen': 'ollama-qwen2.5',
+    'qwen2.5-coder': 'ollama-qwen2.5-coder',
+    'deepseek-coder-v2': 'ollama-deepseek-coder-v2',
     'deepseek-r1': 'ollama-deepseek-r1',
     'deepseek': 'ollama-deepseek-r1',
     'mistral': 'ollama-mistral',
     'gemma2': 'ollama-gemma2',
     'gemma': 'ollama-gemma2',
+    'gemma4': 'ollama-gemma4',
+    'gemma-4': 'ollama-gemma-4-31b',
+    'gemma-4-31b': 'ollama-gemma-4-31b',
+    'gemma-4-31b-jang': 'ollama-gemma-4-31b-jang',
     'phi-4': 'ollama-phi4',
     'phi4': 'ollama-phi4',
     'phi': 'ollama-phi4',
+    'yi': 'ollama-yi',
+    'falcon': 'ollama-falcon',
+    'codellama': 'ollama-codellama',
+    'mixtral': 'ollama-mixtral',
   };
   return map[base] || `ollama-${base}`;
 }
@@ -77,14 +86,18 @@ export function OllamaPanel() {
     try {
       const res = await fetch('/api/ollama');
       const data = await res.json();
-      if (data.success) {
-        setModels(data.data.models);
-        setConnectionStatus('connected');
+      if (data.success && Array.isArray(data.data?.models)) {
+        const list = data.data.models;
+        setModels(list);
+        // Only show "connected" if we got real models OR the endpoint said "Ollama 未运行"
+        // (empty array with _note means disconnected)
+        setConnectionStatus(list.length > 0 || !data.data?._note ? 'connected' : 'disconnected');
       } else {
-        setModels(data.data?.models || []);
+        setModels([]);
         setConnectionStatus('disconnected');
       }
     } catch {
+      setModels([]);
       setConnectionStatus('disconnected');
       setError('无法连接到 Ollama 服务');
     }
@@ -103,11 +116,12 @@ export function OllamaPanel() {
         body: JSON.stringify({ action: 'test' }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (data.success && data.data?.status === 'active') {
         setConnectionStatus('connected');
         fetchModels();
       } else {
         setConnectionStatus('disconnected');
+        setError(data.error || '连接测试失败');
       }
     } catch {
       setConnectionStatus('disconnected');
@@ -118,7 +132,9 @@ export function OllamaPanel() {
 
   /**
    * Sync local Ollama models to the provider config so they appear
-   * in the model selectors across the app.
+   * in the model selectors across the app (NodeActionBar etc.).
+   *
+   * Uses `ollama-xxx` prefixed IDs that match `types/models.ts` AVAILABLE_MODELS.
    */
   const handleSyncToProvider = useCallback(async () => {
     if (models.length === 0) return;
@@ -126,15 +142,12 @@ export function OllamaPanel() {
     setSyncMessage(null);
 
     try {
-      // Read existing provider config from localStorage
       const raw = localStorage.getItem('libtv_providers');
       let providers: any[] = raw ? JSON.parse(raw) : [];
 
-      // Find or create the ollama provider
       let ollamaProvider = providers.find((p: any) => p.id === 'ollama');
 
       if (!ollamaProvider) {
-        // Create a new ollama provider entry
         ollamaProvider = {
           id: 'ollama',
           name: 'Ollama (本地模型)',
@@ -150,20 +163,22 @@ export function OllamaPanel() {
         providers.push(ollamaProvider);
       }
 
-      // Update with detected models
+      // Update status
       ollamaProvider.status = 'active';
       ollamaProvider.baseUrl = 'http://localhost:11434';
 
       for (const localModel of models) {
         const baseName = localModel.name.split(':')[0].toLowerCase();
-        const prefixedId = normalizeModelName(localModel.name);
+        const internalId = toInternalModelId(localModel.name);
 
-        // Add to models list if not already there
+        // The provider config stores model entries indexed by the
+        // base model name (without ollama- prefix), because
+        // lib/generation.ts strips "ollama-" when looking up the provider.
         if (!ollamaProvider.models.includes(baseName)) {
           ollamaProvider.models.push(baseName);
         }
 
-        // Create or update model details
+        // Create or update model details — use internalId for the name
         if (!ollamaProvider.modelDetails[baseName]) {
           ollamaProvider.modelDetails[baseName] = {
             name: localModel.name,
@@ -176,18 +191,25 @@ export function OllamaPanel() {
             enabled: true,
           };
         } else {
-          // Ensure it's enabled
           ollamaProvider.modelDetails[baseName].enabled = true;
         }
       }
 
-      // Save to localStorage
       localStorage.setItem('libtv_providers', JSON.stringify(providers));
       localStorage.setItem(SYNCED_KEY, 'true');
 
-      setSyncMessage(`已同步 ${models.length} 个本地模型到模型选择器`);
+      // Also store the exact Ollama model names (including tags like :7b, :14b)
+      // so the generation pipeline can use the correct full name when calling Ollama API.
+      const exactNames: Record<string, string> = {};
+      for (const localModel of models) {
+        const baseName = localModel.name.split(':')[0].toLowerCase();
+        exactNames[baseName] = localModel.name; // e.g. "qwen2.5-coder" -> "qwen2.5-coder:7b"
+      }
+      localStorage.setItem('libtv_ollama_exact_names', JSON.stringify(exactNames));
 
-      // Clear message after 3 seconds
+      const modelCount = models.length;
+      setSyncMessage(`已同步 ${modelCount} 个本地模型到模型选择器`);
+
       setTimeout(() => setSyncMessage(null), 3000);
     } catch (err: any) {
       setSyncMessage(`同步失败: ${err.message}`);
@@ -249,7 +271,6 @@ export function OllamaPanel() {
           <p className="text-sm text-zinc-500 mt-0.5">管理本地运行的 Ollama 大语言模型</p>
         </div>
         <div className="flex items-center gap-2">
-          {/* Sync to provider button */}
           {models.length > 0 && (
             <button
               onClick={handleSyncToProvider}
@@ -320,7 +341,7 @@ export function OllamaPanel() {
           </div>
           <p className="text-xs text-zinc-500 mt-0.5">
             {connectionStatus === 'connected'
-              ? `本地端点: http://localhost:11434 . ${models.length} 个模型`
+              ? `本地端点: http://localhost:11434 · ${models.length} 个模型`
               : 'Ollama 服务未运行。请执行 `ollama serve` 启动服务'}
           </p>
         </div>
@@ -399,9 +420,15 @@ export function OllamaPanel() {
           <div className="bg-zinc-900/50 border border-dashed border-zinc-800 rounded-xl p-8 text-center">
             <Box className="w-10 h-10 text-zinc-700 mx-auto mb-3" />
             <p className="text-sm text-zinc-500 mb-1">暂无本地模型</p>
-            <p className="text-xs text-zinc-600">
-              使用上方的输入框拉取模型，或在终端执行 <code className="text-zinc-400 bg-zinc-800 px-1 rounded">ollama pull &lt;model&gt;</code>
-            </p>
+            {connectionStatus === 'disconnected' ? (
+              <p className="text-xs text-zinc-600">
+                Ollama 服务未运行。请先执行 <code className="text-zinc-400 bg-zinc-800 px-1 rounded">ollama serve</code> 启动服务
+              </p>
+            ) : (
+              <p className="text-xs text-zinc-600">
+                使用上方的输入框拉取模型，或在终端执行 <code className="text-zinc-400 bg-zinc-800 px-1 rounded">ollama pull &lt;model&gt;</code>
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-2">
@@ -483,19 +510,6 @@ export function OllamaPanel() {
                             <span className="text-zinc-300 font-mono">{item.value}</span>
                           </div>
                         ))}
-                      </div>
-
-                      {/* Run button */}
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          onClick={() => {
-                            window.open('http://localhost:11434', '_blank');
-                          }}
-                          className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          Ollama WebUI
-                        </button>
                       </div>
                     </div>
                   )}

@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Video, Trash2, Loader2 } from 'lucide-react';
 import { PortHandle } from '@/components/canvas/PortHandle';
 import { NodeActionBar } from '@/components/canvas/NodeActionBar';
 import { Input } from '@/components/ui/input';
+import { useCanvasStore } from '@/hooks/useCanvasStore';
 import type { NodeComponentProps } from '@/types/canvas';
 
 export function VideoNode({
@@ -17,11 +18,25 @@ export function VideoNode({
   onDelete,
 }: NodeComponentProps) {
   const [videoUrl, setVideoUrl] = useState(node.data?.src || '');
+  const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const isGenerating = node.data?.status === 'generating';
 
+  // Sync from store when node data changes externally (e.g., generation complete)
+  useEffect(() => {
+    if (node.data?.src && node.data.src !== videoUrl) {
+      setVideoUrl(node.data.src);
+    }
+  }, [node.data?.src]);
+
+  // Auto-show preview when generation completes
+  const previewUrl = node.data?.previewUrl || node.data?.generatedUrl || videoUrl;
+
   const handleUrlChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setVideoUrl(e.target.value);
-  }, []);
+    const newUrl = e.target.value;
+    setVideoUrl(newUrl);
+    // Persist to store so URL survives re-renders
+    updateNodeData(node.id, { src: newUrl });
+  }, [node.id, updateNodeData]);
 
   return (
     <div
@@ -93,9 +108,9 @@ export function VideoNode({
               <Loader2 className="w-6 h-6 animate-spin text-pink-400" />
               <span className="text-xs text-muted-foreground">生成中...</span>
             </div>
-          ) : node.data?.previewUrl || videoUrl ? (
+          ) : previewUrl ? (
             <video
-              src={node.data?.previewUrl || videoUrl}
+              src={previewUrl}
               className="w-full h-full object-cover max-h-32"
               controls={false}
             />

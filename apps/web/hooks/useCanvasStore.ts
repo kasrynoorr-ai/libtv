@@ -13,18 +13,70 @@ const initialState = {
   isConnecting: false,
   connectionStart: null as { nodeId: string; handleId: string } | null,
   connectionEnd: null as { x: number; y: number } | null,
+  undoStack: [] as string[],
+  redoStack: [] as string[],
 };
 
 export const useCanvasStore = create<CanvasState>()(
   immer((set, get) => ({
     ...initialState,
 
+    // ── Snapshot helper (captures nodes + edges for undo) ──────────
+    _snapshot: () => {
+      const { nodes, edges, viewport } = get();
+      return JSON.stringify({ nodes, edges, viewport });
+    },
+
     setViewport: (partial) =>
       set((state) => {
         Object.assign(state.viewport, partial);
       }),
 
+    // Save snapshot before mutations for undo
+    _saveSnapshot: () => {
+      const { nodes, edges } = get();
+      set((state) => {
+        state.undoStack.push(JSON.stringify({ nodes, edges }));
+        if (state.undoStack.length > 50) state.undoStack.shift(); // cap at 50
+        state.redoStack = []; // clear redo on new action
+      });
+    },
+
+    undo: () => {
+      const state = get();
+      if (state.undoStack.length === 0) return;
+      // Save current state to redo
+      const current = JSON.stringify({ nodes: state.nodes, edges: state.edges });
+      const prev = state.undoStack[state.undoStack.length - 1];
+      set((s) => {
+        s.redoStack.push(current);
+        s.undoStack.pop();
+        const restored = JSON.parse(prev);
+        s.nodes = restored.nodes;
+        s.edges = restored.edges;
+        s.selectedNodeId = null;
+        s.selectedEdgeId = null;
+      });
+    },
+
+    redo: () => {
+      const state = get();
+      if (state.redoStack.length === 0) return;
+      const current = JSON.stringify({ nodes: state.nodes, edges: state.edges });
+      const next = state.redoStack[state.redoStack.length - 1];
+      set((s) => {
+        s.undoStack.push(current);
+        s.redoStack.pop();
+        const restored = JSON.parse(next);
+        s.nodes = restored.nodes;
+        s.edges = restored.edges;
+        s.selectedNodeId = null;
+        s.selectedEdgeId = null;
+      });
+    },
+
     addNode: (type, position) => {
+      get()._saveSnapshot();
       const id = crypto.randomUUID();
       const nodeSizes: Record<NodeType, { width: number; height: number }> = {
         text: { width: 280, height: 360 },
@@ -82,7 +134,8 @@ export const useCanvasStore = create<CanvasState>()(
         }
       }),
 
-    deleteNode: (id) =>
+    deleteNode: (id) => {
+      get()._saveSnapshot();
       set((state) => {
         state.nodes = state.nodes.filter((n) => n.id !== id);
         // Also remove connected edges
@@ -92,9 +145,11 @@ export const useCanvasStore = create<CanvasState>()(
         if (state.selectedNodeId === id) {
           state.selectedNodeId = null;
         }
-      }),
+      });
+    },
 
     duplicateNode: (id) => {
+      get()._saveSnapshot();
       const state = get();
       const original = state.nodes.find((n) => n.id === id);
       if (!original) return null;
@@ -120,6 +175,7 @@ export const useCanvasStore = create<CanvasState>()(
     },
 
     addEdge: (edgeData) => {
+      get()._saveSnapshot();
       const id = crypto.randomUUID();
       const edge: CanvasEdge = { id, ...edgeData };
       set((state) => {
@@ -137,13 +193,15 @@ export const useCanvasStore = create<CanvasState>()(
         }
       }),
 
-    deleteEdge: (id) =>
+    deleteEdge: (id) => {
+      get()._saveSnapshot();
       set((state) => {
         state.edges = state.edges.filter((e) => e.id !== id);
         if (state.selectedEdgeId === id) {
           state.selectedEdgeId = null;
         }
-      }),
+      });
+    },
 
     startConnection: (nodeId, handleId) =>
       set((state) => {

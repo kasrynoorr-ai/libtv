@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * Ollama Local Model Proxy API
@@ -8,10 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
  * and testing local models.
  *
  * GET  /api/ollama          — list local models from Ollama
- * POST /api/ollama/generate — generate text using a local model
- * POST /api/ollama/pull     — pull/download a model
- * POST /api/ollama/delete   — delete a model
- * POST /api/ollama/test     — test connection to Ollama
+ * POST /api/ollama          — generate / pull / test / delete
  */
 
 const OLLAMA_BASE = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
@@ -46,38 +44,68 @@ export async function GET() {
       },
     }));
 
-    return NextResponse.json({
-      success: true,
-      data: { models, total: models.length },
-    });
-  } catch (error: any) {
-    return NextResponse.json({
-      success: false,
-      error: 'Ollama 未运行或无法连接。请确保 Ollama 已启动 (ollama serve)',
-      data: { models: getFallbackModels(), total: 0 },
+    return apiSuccess({ models, total: models.length });
+  } catch (error: unknown) {
+    // When Ollama is not reachable, return empty list with clear message
+    // Do NOT return fake models — they would cause confusing errors later
+    return apiSuccess({
+      models: [],
+      total: 0,
+      _note: 'Ollama 服务未运行或无法连接。请确保 Ollama 已启动 (ollama serve)',
     });
   }
 }
 
-// ─── POST — generate / pull / test ─────────────────────────────────────
+// ─── POST — generate / pull / test / delete ────────────────────────────
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { action, model, prompt, stream, options } = body;
 
+    // Health check helper
+    async function checkOllamaAlive(): Promise<boolean> {
+      try {
+        const res = await fetch(`${OLLAMA_BASE}/api/tags`, {
+          signal: AbortSignal.timeout(3000),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }
+
+    // Use model name as-is. Ollama resolves the correct tag automatically.
+    const resolveModel = (name: string): string => name;
+
     switch (action) {
-      // ── Generate text ──────────────────────────────────────────────
+      // ── Generate text using /api/chat ──────────────────────────
       case 'generate': {
+        if (!model) {
+          return apiError('model is required for generation', 400);
+        }
+
+        const alive = await checkOllamaAlive();
+        if (!alive) {
+          return apiError('Ollama 服务未运行。请执行 ollama serve 启动服务', 503);
+        }
+
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 60000);
 
-        const res = await fetch(`${OLLAMA_BASE}/api/generate`, {
+        const messages: { role: string; content: string }[] = [
+          { role: 'system', content: '你是一个有用的 AI 助手。请用中文回答。' },
+        ];
+        if (prompt) {
+          messages.push({ role: 'user', content: prompt });
+        }
+
+        const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: model || 'llama3.1',
-            prompt,
+            model: resolveModel(model),
+            messages,
             stream: stream || false,
             options: {
               temperature: options?.temperature ?? 0.7,
@@ -90,110 +118,113 @@ export async function POST(request: NextRequest) {
         clearTimeout(timeout);
 
         if (!res.ok) {
-          throw new Error(`Ollama generate failed: ${res.status}`);
+          const errorText = await res.text().catch(() => '');
+          if (res.status === 404) {
+            throw new Error(`模型 "${model}" 未找到。请先拉取: ollama pull ${model}`);
+          }
+          throw new Error(`Ollama generate failed: ${res.status} ${errorText}`);
         }
 
         const result = await res.json();
-        return NextResponse.json({
-          success: true,
-          data: {
-            model: result.model,
-            response: result.response,
-            done: result.done,
-            totalDuration: result.total_duration,
-            tokensPerSecond: result.tokens_per_second || 0,
-          },
+        const content = result.message?.content || result.response || '';
+
+        return apiSuccess({
+          model: result.model,
+          content,
+          response: content,
+          done: result.done,
+          totalDuration: result.total_duration,
+          tokensPerSecond: result.tokens_per_second || 0,
         });
       }
 
-      // ── Pull a model ───────────────────────────────────────────────
+      // ── Pull a model ───────────────────────────────────────────
       case 'pull': {
+        if (!model) {
+          return apiError('model is required for pulling', 400);
+        }
+
+        const alive = await checkOllamaAlive();
+        if (!alive) {
+          return apiError('Ollama 服务未运行，无法拉取模型', 503);
+        }
+
         const pullRes = await fetch(`${OLLAMA_BASE}/api/pull`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: model, stream: false }),
+          body: JSON.stringify({ name: resolveModel(model), stream: false }),
         });
 
         if (!pullRes.ok) {
-          throw new Error(`Failed to pull model: ${pullRes.status}`);
+          const errorText = await pullRes.text().catch(() => '');
+          throw new Error(`拉取模型失败 (${pullRes.status}): ${errorText}`);
         }
 
         const pullResult = await pullRes.json();
-        return NextResponse.json({
-          success: true,
-          data: {
-            model: pullResult.model || model,
-            status: pullResult.status || 'downloaded',
-          },
+        return apiSuccess({
+          model: pullResult.model || model,
+          status: pullResult.status || 'downloaded',
         });
       }
 
-      // ── Test connection ────────────────────────────────────────────
+      // ── Test connection ────────────────────────────────────────
       case 'test': {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        const testRes = await fetch(`${OLLAMA_BASE}/api/tags`, {
-          signal: controller.signal,
-        });
-        clearTimeout(timeout);
-
-        if (testRes.ok) {
-          const tagData = await testRes.json();
-          return NextResponse.json({
-            success: true,
-            data: {
-              status: 'active',
-              models: (tagData.models || []).length,
-              message: 'Ollama 连接正常',
-            },
+        const alive = await checkOllamaAlive();
+        if (alive) {
+          const tagRes = await fetch(`${OLLAMA_BASE}/api/tags`, {
+            signal: AbortSignal.timeout(5000),
+          });
+          const tagData = await tagRes.json().catch(() => ({ models: [] }));
+          return apiSuccess({
+            status: 'active',
+            models: (tagData.models || []).length,
+            message: 'Ollama 连接正常',
           });
         }
-        throw new Error('Connection failed');
+        return apiError('Ollama 服务未运行。请执行 ollama serve 启动服务', 503);
       }
 
-      // ── Delete a model ─────────────────────────────────────────────
+      // ── Delete a model ─────────────────────────────────────────
       case 'delete': {
         if (!model) {
-          return NextResponse.json(
-            { success: false, error: 'model name is required' },
-            { status: 400 },
-          );
+          return apiError('model name is required', 400);
         }
+        const alive = await checkOllamaAlive();
+        if (!alive) {
+          return apiError('Ollama 服务未运行，无法删除模型', 503);
+        }
+
         const deleteRes = await fetch(`${OLLAMA_BASE}/api/delete`, {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: model }),
+          body: JSON.stringify({ name: resolveModel(model) }),
         });
 
         if (!deleteRes.ok) {
           const errorText = await deleteRes.text().catch(() => '');
-          throw new Error(`Failed to delete model: ${deleteRes.status} ${errorText}`);
+          throw new Error(`删除模型失败 (${deleteRes.status}): ${errorText}`);
         }
 
-        return NextResponse.json({
-          success: true,
-          data: { model, status: 'deleted' },
-        });
+        return apiSuccess({ model, status: 'deleted' });
       }
 
       default:
-        return NextResponse.json(
-          { success: false, error: `Unknown action: ${action}` },
-          { status: 400 },
-        );
+        return apiError(`Unknown action: ${action}`, 400);
     }
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message || 'Ollama 请求失败' },
-      { status: 500 },
-    );
+  } catch (error: unknown) {
+    if (error instanceof Error) {
+      if (error.message?.includes('fetch failed') || (error as any)?.cause?.code === 'ECONNREFUSED') {
+        return apiError('Ollama 服务未运行。请执行 ollama serve 启动服务', 503);
+      }
+    }
+    return handleApiError(error, 'Ollama 请求失败');
   }
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────
 
 function formatBytes(bytes: number): string {
-  if (!bytes) return '';
+  if (!bytes) return '-';
   const units = ['B', 'KB', 'MB', 'GB'];
   let i = 0;
   let size = bytes;
@@ -202,45 +233,4 @@ function formatBytes(bytes: number): string {
     i++;
   }
   return `${size.toFixed(1)} ${units[i]}`;
-}
-
-function getFallbackModels() {
-  return [
-    {
-      name: 'llama3.1:latest',
-      model: 'llama3.1',
-      size: '4.7 GB',
-      details: { family: 'llama', parameterSize: '8B', quantization: 'Q4_K_M' },
-    },
-    {
-      name: 'qwen2.5:latest',
-      model: 'qwen2.5',
-      size: '4.9 GB',
-      details: { family: 'qwen2', parameterSize: '7B', quantization: 'Q4_K_M' },
-    },
-    {
-      name: 'deepseek-r1:latest',
-      model: 'deepseek-r1',
-      size: '4.7 GB',
-      details: { family: 'deepseek', parameterSize: '7B', quantization: 'Q4_K_M' },
-    },
-    {
-      name: 'mistral:latest',
-      model: 'mistral',
-      size: '4.1 GB',
-      details: { family: 'llama', parameterSize: '7B', quantization: 'Q4_K_M' },
-    },
-    {
-      name: 'gemma2:latest',
-      model: 'gemma2',
-      size: '5.3 GB',
-      details: { family: 'gemma', parameterSize: '9B', quantization: 'Q4_K_M' },
-    },
-    {
-      name: 'phi-4:latest',
-      model: 'phi-4',
-      size: '3.2 GB',
-      details: { family: 'phi', parameterSize: '14B', quantization: 'Q4_K_M' },
-    },
-  ];
 }

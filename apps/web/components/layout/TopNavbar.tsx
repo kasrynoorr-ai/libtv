@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -12,6 +13,7 @@ interface TopNavbarProps {
 }
 
 export function TopNavbar({ projectTitle, onProjectTitleChange }: TopNavbarProps) {
+  const router = useRouter();
   return (
     <header className="h-14 border-b border-border bg-[#0a0a0f] flex items-center justify-between px-4 z-50">
       {/* Logo */}
@@ -37,7 +39,10 @@ export function TopNavbar({ projectTitle, onProjectTitleChange }: TopNavbarProps
 
       {/* Center: Creation Button */}
       <div className="flex items-center gap-3">
-        <Button className="bg-primary hover:bg-primary/90 text-white gap-2 h-9 px-4">
+        <Button
+          onClick={() => router.push('/')}
+          className="bg-primary hover:bg-primary/90 text-white gap-2 h-9 px-4"
+        >
           <Sparkles className="w-4 h-4" />
           <span className="text-sm">开始创作</span>
         </Button>

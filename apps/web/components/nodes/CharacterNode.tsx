@@ -3,6 +3,7 @@
 import React, { useCallback } from 'react';
 import { User, Trash2, Upload } from 'lucide-react';
 import { PortHandle } from '@/components/canvas/PortHandle';
+import { NodeActionBar } from '@/components/canvas/NodeActionBar';
 import { useCanvasStore } from '@/hooks/useCanvasStore';
 import type { NodeComponentProps } from '@/types/canvas';
 import type { CharacterNodeData } from '@/types/nodes';
@@ -17,7 +18,7 @@ export function CharacterNode({
   onDelete,
 }: NodeComponentProps) {
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
-  const data: CharacterNodeData = node.data || {};
+  const data = (node.data || {}) as CharacterNodeData;
   const hasImage = !!data.imageUrl;
 
   const handleFieldChange = useCallback(
@@ -157,6 +158,9 @@ export function CharacterNode({
           </div>
         </div>
       </div>
+
+      {/* AI Action Bar */}
+      <NodeActionBar nodeId={node.id} nodeType="character" />
 
       {/* Ports */}
       <PortHandle

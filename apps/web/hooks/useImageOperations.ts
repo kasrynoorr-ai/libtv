@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react';
 import { useCanvasStore } from './useCanvasStore';
 import { v4 as uuidv4 } from 'uuid';
+import { findProviderForModel } from '@/lib/generation';
 
 interface UpscaleParams {
   nodeId: string;
@@ -23,6 +24,10 @@ interface OperationState {
   error?: string;
 }
 
+/**
+ * Hook for image operations (upscale, outpaint).
+ * Resolves provider config from localStorage and sends it to the API route.
+ */
 export function useImageOperations() {
   const [state, setState] = useState<OperationState>({
     status: 'idle',
@@ -30,12 +35,22 @@ export function useImageOperations() {
   });
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
 
+  /**
+   * Resolve provider info for a model ID, falling back gracefully.
+   */
+  function resolveProvider(modelId: string) {
+    try {
+      return findProviderForModel(modelId);
+    } catch {
+      return null;
+    }
+  }
+
   const upscaleImage = useCallback(
     async ({ nodeId, imageUrl, scale }: UpscaleParams) => {
       setState({ status: 'processing', progress: 0 });
       const jobId = `upscale-${uuidv4().slice(0, 8)}`;
 
-      // Mark node as processing
       updateNodeData(nodeId, {
         edits: [
           {
@@ -50,38 +65,29 @@ export function useImageOperations() {
       });
 
       try {
+        const providerInfo = resolveProvider('lib-nano-pro');
+
         const response = await fetch('/api/generate/image', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt: `Upscale image ${scale}x`,
-            model: 'mock',
+            model: providerInfo ? 'lib-nano-pro' : 'mock',
             upscale: true,
             scale,
             imageUrl,
             nodeId,
+            // Pass provider info for real API routing
+            ...(providerInfo && {
+              provider: providerInfo.providerId,
+              apiKey: providerInfo.apiKey,
+              baseUrl: providerInfo.baseUrl,
+            }),
           }),
         });
 
         if (!response.ok) throw new Error('Upscale request failed');
         const result = await response.json();
-
-        // Simulate progress
-        for (let progress = 10; progress <= 100; progress += 10) {
-          await new Promise((r) => setTimeout(r, 300));
-          setState({ status: 'processing', progress });
-          updateNodeData(nodeId, {
-            edits: [
-              {
-                type: 'upscale',
-                scale,
-                status: 'processing',
-                jobId,
-                progress,
-              },
-            ],
-          });
-        }
 
         if (result.success) {
           updateNodeData(nodeId, {
@@ -142,38 +148,29 @@ export function useImageOperations() {
       });
 
       try {
+        const providerInfo = resolveProvider('lib-nano-pro');
+
         const response = await fetch('/api/generate/image', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt: prompt || `Outpaint image to ${targetRatio}`,
-            model: 'mock',
+            model: providerInfo ? 'lib-nano-pro' : 'mock',
             outpaint: true,
             targetRatio,
             imageUrl,
             nodeId,
+            // Pass provider info for real API routing
+            ...(providerInfo && {
+              provider: providerInfo.providerId,
+              apiKey: providerInfo.apiKey,
+              baseUrl: providerInfo.baseUrl,
+            }),
           }),
         });
 
         if (!response.ok) throw new Error('Outpaint request failed');
         const result = await response.json();
-
-        for (let progress = 10; progress <= 100; progress += 10) {
-          await new Promise((r) => setTimeout(r, 400));
-          setState({ status: 'processing', progress });
-          updateNodeData(nodeId, {
-            edits: [
-              {
-                type: 'outpaint',
-                targetRatio,
-                prompt,
-                status: 'processing',
-                jobId,
-                progress,
-              },
-            ],
-          });
-        }
 
         if (result.success) {
           updateNodeData(nodeId, {

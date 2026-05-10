@@ -10,7 +10,7 @@
  *
  * Usage:
  *   import { generate } from '@/lib/generation';
- *   const result = await generate({ prompt: '...', modelId: 'ollama-qwen2.5' });
+ *   const result = await generate({ prompt: '...', modelId: 'ollama-qwen2.5-coder' });
  */
 
 export interface GenerateOptions {
@@ -91,17 +91,20 @@ function saveHistory(records: GenRecord[]) {
  * Find the provider configuration for a given model ID
  * by scanning localStorage provider configs.
  *
- * For Ollama models (prefixed with 'ollama-'), also tries matching
- * against the provider's model list using the unprefixed name.
+ * Supports:
+ *   - Exact match: modelId directly in provider.models or provider.modelDetails
+ *   - Ollama prefix match: any `ollama-xxx` model automatically matches the
+ *     'ollama' provider (even if the specific model isn't pre-configured)
+ *   - Unprefixed fallback: strips `ollama-` prefix to match against provider model lists
  */
-function findProviderForModel(modelId: string): { providerId: string; apiKey: string; baseUrl: string } | null {
+export function findProviderForModel(modelId: string): { providerId: string; apiKey: string; baseUrl: string } | null {
   try {
     const raw = localStorage.getItem(PROVIDERS_KEY);
     if (!raw) return null;
     const providers: ProviderConfig[] = JSON.parse(raw);
 
+    // Priority 1: Exact match on model ID
     for (const p of providers) {
-      // Exact match
       if (p.models.includes(modelId) || p.modelDetails[modelId]) {
         return {
           providerId: p.id,
@@ -109,18 +112,59 @@ function findProviderForModel(modelId: string): { providerId: string; apiKey: st
           baseUrl: p.baseUrl || '',
         };
       }
-      // Ollama: also match unprefixed name (e.g., 'ollama-qwen2.5' → check 'qwen2.5')
-      if (modelId.startsWith('ollama-') && (p.id === 'ollama' || p.name?.toLowerCase().includes('ollama'))) {
-        const rawName = getOllamaModelName(modelId);
-        if (p.models.includes(rawName) || p.modelDetails[rawName]) {
+    }
+
+    // Priority 2: Ollama models — any `ollama-xxx` model
+    if (modelId.startsWith('ollama-')) {
+      const rawName = getOllamaModelName(modelId); // e.g., 'qwen2.5-coder'
+
+      // First try explicit match in Ollama provider
+      for (const p of providers) {
+        if (p.id === 'ollama' || p.name?.toLowerCase().includes('ollama')) {
+          // Check if the raw model name is in the provider's model list or details
+          if (p.models.includes(rawName) || p.modelDetails[rawName]) {
+            return {
+              providerId: p.id,
+              apiKey: p.apiKey || '',
+              baseUrl: p.baseUrl || 'http://localhost:11434',
+            };
+          }
+        }
+      }
+
+      // Priority 3: Any Ollama provider — fallback match by provider ID
+      for (const p of providers) {
+        if (p.id === 'ollama' || p.name?.toLowerCase().includes('ollama')) {
+          // Dynamic model: not pre-configured but still route to Ollama
           return {
             providerId: p.id,
             apiKey: p.apiKey || '',
-            baseUrl: p.baseUrl || `http://localhost:11434`,
+            baseUrl: p.baseUrl || 'http://localhost:11434',
           };
         }
       }
+
+      // Priority 4: No Ollama provider configured yet — use defaults
+      return {
+        providerId: 'ollama',
+        apiKey: '',
+        baseUrl: 'http://localhost:11434',
+      };
     }
+
+    // Priority 5: Any provider with matching base model name
+    for (const p of providers) {
+      // Check if any model in the provider's list matches the modelId
+      const matchesProviderModel = p.models.some((m) => modelId.includes(m) || m.includes(modelId));
+      if (matchesProviderModel) {
+        return {
+          providerId: p.id,
+          apiKey: p.apiKey || '',
+          baseUrl: p.baseUrl || 'http://localhost:11434',
+        };
+      }
+    }
+
     return null;
   } catch {
     return null;
@@ -128,11 +172,26 @@ function findProviderForModel(modelId: string): { providerId: string; apiKey: st
 }
 
 /**
- * Extract the raw model name from an Ollama model ID.
- * E.g. 'ollama-qwen2.5' → 'qwen2.5', 'ollama-llama3.1' → 'llama3.1'
+ * Extract the raw Ollama model name from the internal model ID.
+ * Also checks localStorage for exact model names with tags (e.g. "qwen2.5-coder:7b")
+ * that were saved by the OllamaPanel sync.
+ *
+ * E.g. 'ollama-qwen2.5-coder' → 'qwen2.5-coder' (or 'qwen2.5-coder:7b' if synced)
+ *      'ollama-llama3.1'      → 'llama3.1'
  */
 function getOllamaModelName(modelId: string): string {
-  return modelId.replace('ollama-', '');
+  const base = modelId.replace(/^ollama-/, '');
+  // Check if we have an exact match with tag from OllamaPanel sync
+  try {
+    const raw = localStorage.getItem('libtv_ollama_exact_names');
+    if (raw) {
+      const exactNames: Record<string, string> = JSON.parse(raw);
+      if (exactNames[base]) {
+        return exactNames[base]; // Return e.g. "qwen2.5-coder:7b" instead of "qwen2.5-coder"
+      }
+    }
+  } catch {}
+  return base;
 }
 
 /**
@@ -142,7 +201,7 @@ function getOllamaModelName(modelId: string): string {
 export async function generate(options: GenerateOptions): Promise<GenerateResult> {
   const { prompt, modelId, type, params } = options;
 
-  // Find provider config from localStorage
+  // Resolve provider config from localStorage
   let providerInfo = null;
   if (modelId) {
     providerInfo = findProviderForModel(modelId);
@@ -176,7 +235,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
         provider: providerInfo?.providerId,
         apiKey: providerInfo?.apiKey,
         baseUrl: providerInfo?.baseUrl,
-        // For Ollama: use the raw model name
+        // For Ollama: pass the raw model name (without ollama- prefix)
         ollamaModel: modelId?.startsWith('ollama-') ? getOllamaModelName(modelId) : undefined,
       }),
     });

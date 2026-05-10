@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { apiSuccess, apiError, handleApiError } from '@/lib/api-error';
 
 /**
  * POST /api/projects/share
@@ -8,25 +9,23 @@ export async function POST(req: NextRequest) {
   try {
     const { projectId, isPublic = true } = await req.json();
 
+    if (!projectId) {
+      return apiError('Project ID is required', 400);
+    }
+
     // Generate unique share ID
     const shareId = `share-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     // Mock: return share link
     // In production: update project in DB with shareId and isPublic
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        shareId,
-        shareUrl: `/canvas/share?id=${shareId}`,
-        isPublic,
-      },
+    return apiSuccess({
+      shareId,
+      shareUrl: `/canvas/share?id=${shareId}`,
+      isPublic,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to generate share link');
   }
 }
 
@@ -35,24 +34,23 @@ export async function POST(req: NextRequest) {
  * Get a shared project by share ID (read-only).
  */
 export async function GET(req: NextRequest) {
-  const shareId = req.nextUrl.searchParams.get('id');
+  try {
+    const shareId = req.nextUrl.searchParams.get('id');
 
-  if (!shareId) {
-    return NextResponse.json(
-      { success: false, error: 'Share ID is required' },
-      { status: 400 }
-    );
-  }
+    if (!shareId) {
+      return apiError('Share ID is required', 400);
+    }
 
-  // Mock: return empty shared project
-  return NextResponse.json({
-    success: true,
-    data: {
+    // Mock: return empty shared project
+    // In production: fetch shared project from DB
+    return apiSuccess({
       title: '分享的项目',
       viewport: { x: 0, y: 0, zoom: 1 },
       nodes: [],
       edges: [],
       readOnly: true,
-    },
-  });
+    });
+  } catch (error: unknown) {
+    return handleApiError(error, 'Failed to fetch shared project');
+  }
 }

@@ -55,16 +55,23 @@ export function TopToolbar() {
     });
   };
 
+  const undo = useCanvasStore((s) => s.undo);
+  const redo = useCanvasStore((s) => s.redo);
+  const undoStack = useCanvasStore((s) => s.undoStack);
+  const redoStack = useCanvasStore((s) => s.redoStack);
+
   const handleUndo = () => {
-    showToast('撤销功能（开发中）');
+    undo();
+    showToast('撤销');
   };
 
   const handleRedo = () => {
-    showToast('重做功能（开发中）');
+    redo();
+    showToast('重做');
   };
 
   const handleOpenSkills = () => {
-    showToast('LibTV Skills（开发中）');
+    router.push('/dashboard?tab=ollama');
   };
 
   const handleOpenProjectSettings = () => {
